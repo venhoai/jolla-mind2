@@ -1,0 +1,30 @@
+services:
+  protonmail-bridge:
+    # Maintained fork of shenxn/protonmail-bridge-docker (github.com/dancwilliams/protonmail-bridge-docker),
+    # which publishes current arm64 builds. Pinned to a Bridge version: bump the tag to update.
+    image: dancwilliams/protonmail-bridge:v3.27.2
+    # Host networking: nerdctl isolates container networks from each other, so
+    # venho-host (on venho-ada_default) could not reach a bridge on a network
+    # of its own.
+    #
+    # Bridge itself only ever binds loopback. Its ports are moved during setup
+    # (bridge CLI: change imap-port / change smtp-port, stored in the volume) to
+    # 127.0.0.1:11143 (IMAP) and 127.0.0.1:11025 (SMTP), so these forwarders can
+    # serve the usual 1143 / 1025 on every host address. Ports >= 1024 pass the
+    # Sailfish (connman) firewall; the 143 / 25 forwarders started by the image
+    # entrypoint are dropped by it and are unused.
+    network_mode: host
+    entrypoint:
+      - bash
+      - -c
+      - |
+        socat TCP-LISTEN:1143,fork,reuseaddr TCP:127.0.0.1:11143 &
+        socat TCP-LISTEN:1025,fork,reuseaddr TCP:127.0.0.1:11025 &
+        exec bash /protonmail/entrypoint.sh "$$@"
+      - --
+    restart: unless-stopped
+    volumes:
+      - protonmail:/root
+volumes:
+  protonmail:
+    name: protonmail
